@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -82,6 +83,13 @@ export default function LoginPage() {
             {loading ? "Signing in..." : "Sign in"}
           </button>
         </form>
+
+        <p className="mt-6 text-center text-sm text-slate-600">
+          New patient?{" "}
+          <Link href="/register" className="font-medium text-blue-600 hover:underline">
+            Create an account
+          </Link>
+        </p>
 
         <div className="mt-6 rounded-md bg-slate-50 p-3 text-xs text-slate-600">
           <p className="font-medium">Demo accounts (password: Demo@1234)</p>
