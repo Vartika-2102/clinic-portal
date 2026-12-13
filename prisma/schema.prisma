@@ -1,0 +1,259 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PATIENT
+  RECEPTIONIST
+  CLINICIAN
+  ADMIN
+}
+
+enum AppointmentStatus {
+  REQUESTED
+  CONFIRMED
+  REJECTED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+enum EnquiryStatus {
+  OPEN
+  ASSIGNED
+  ANSWERED
+  CLOSED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         Role
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  patient           Patient?
+  clinician         Clinician?
+  statusChanges     AppointmentStatusHistory[]
+  assignedEnquiries Enquiry[]                  @relation("AssignedEnquiries")
+  enquiryMessages   EnquiryMessage[]
+  auditLogs         AuditLog[]
+  resetTokens       PasswordResetToken[]
+  notifications     Notification[]
+  uploadedDocuments PatientDocument[]
+
+  @@index([role])
+}
+
+model Patient {
+  id             String    @id @default(cuid())
+  userId         String    @unique
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dateOfBirth    DateTime?
+  phone          String?
+  consentGivenAt DateTime?
+  consentVersion String?
+
+  appointments Appointment[]
+  enquiries    Enquiry[]
+  documents    PatientDocument[]
+}
+
+model Clinician {
+  id             String  @id @default(cuid())
+  userId         String  @unique
+  user           User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  specialization String
+  bio            String?
+
+  services       ClinicianService[]
+  availability   AvailabilityRule[]
+  appointments   Appointment[]
+  visitSummaries VisitSummary[]
+}
+
+model Service {
+  id              String  @id @default(cuid())
+  name            String  @unique
+  description     String?
+  durationMinutes Int
+  isActive        Boolean @default(true)
+
+  clinicians   ClinicianService[]
+  appointments Appointment[]
+}
+
+model ClinicianService {
+  clinicianId String
+  serviceId   String
+  clinician   Clinician @relation(fields: [clinicianId], references: [id], onDelete: Cascade)
+  service     Service   @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@id([clinicianId, serviceId])
+}
+
+// weekday: 0 = Sunday ... 6 = Saturday; times stored as minutes since midnight (540 = 09:00)
+model AvailabilityRule {
+  id          String    @id @default(cuid())
+  clinicianId String
+  clinician   Clinician @relation(fields: [clinicianId], references: [id], onDelete: Cascade)
+  weekday     Int
+  startMinute Int
+  endMinute   Int
+
+  @@index([clinicianId, weekday])
+}
+
+model Appointment {
+  id           String            @id @default(cuid())
+  patientId    String
+  clinicianId  String
+  serviceId    String
+  patient      Patient           @relation(fields: [patientId], references: [id])
+  clinician    Clinician         @relation(fields: [clinicianId], references: [id])
+  service      Service           @relation(fields: [serviceId], references: [id])
+  startTime    DateTime
+  endTime      DateTime
+  status       AppointmentStatus @default(REQUESTED)
+  cancelReason String?
+
+  rescheduledFromId String?
+  rescheduledFrom   Appointment?  @relation("Reschedule", fields: [rescheduledFromId], references: [id])
+  rescheduledTo     Appointment[] @relation("Reschedule")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  history      AppointmentStatusHistory[]
+  visitSummary VisitSummary?
+  documents    PatientDocument[]
+
+  @@index([clinicianId, startTime])
+  @@index([patientId, startTime])
+  @@index([status])
+}
+
+model AppointmentStatusHistory {
+  id            String             @id @default(cuid())
+  appointmentId String
+  appointment   Appointment        @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  fromStatus    AppointmentStatus?
+  toStatus      AppointmentStatus
+  changedById   String
+  changedBy     User               @relation(fields: [changedById], references: [id])
+  reason        String?
+  createdAt     DateTime           @default(now())
+
+  @@index([appointmentId])
+}
+
+model VisitSummary {
+  id            String      @id @default(cuid())
+  appointmentId String      @unique
+  appointment   Appointment @relation(fields: [appointmentId], references: [id])
+  clinicianId   String
+  clinician     Clinician   @relation(fields: [clinicianId], references: [id])
+  notes         String
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+model Enquiry {
+  id           String        @id @default(cuid())
+  patientId    String
+  patient      Patient       @relation(fields: [patientId], references: [id])
+  assignedToId String?
+  assignedTo   User?         @relation("AssignedEnquiries", fields: [assignedToId], references: [id])
+  subject      String
+  status       EnquiryStatus @default(OPEN)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  messages EnquiryMessage[]
+
+  @@index([patientId])
+  @@index([assignedToId, status])
+}
+
+model EnquiryMessage {
+  id        String   @id @default(cuid())
+  enquiryId String
+  enquiry   Enquiry  @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([enquiryId])
+}
+
+// Append-only: the app never updates or deletes rows here
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  action     String // e.g. APPOINTMENT_CONFIRMED, VISIT_SUMMARY_VIEWED
+  entityType String
+  entityId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorId])
+  @@index([createdAt])
+}
+
+// Secure account recovery: only a hash of the token is stored; single use, short expiry
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// In-app notifications. Message text stays generic ("Your appointment was confirmed"),
+// never diagnoses or visit notes; details are shown only after login.
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String // APPOINTMENT_CONFIRMED, APPOINTMENT_CANCELLED, ENQUIRY_REPLIED ...
+  message   String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+}
+
+// Files (reports, prescriptions) are stored privately; only metadata lives here.
+// Access is checked server-side and served via short-lived signed URLs.
+model PatientDocument {
+  id            String       @id @default(cuid())
+  patientId     String
+  patient       Patient      @relation(fields: [patientId], references: [id])
+  appointmentId String?
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id])
+  uploadedById  String
+  uploadedBy    User         @relation(fields: [uploadedById], references: [id])
+  fileName      String
+  mimeType      String
+  sizeBytes     Int
+  storageKey    String       @unique
+  createdAt     DateTime     @default(now())
+
+  @@index([patientId])
+}
