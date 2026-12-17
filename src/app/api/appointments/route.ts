@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, connection } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
@@ -10,6 +10,46 @@ const bookSchema = z.object({
   clinicianId: z.string().min(1),
   start: z.iso.datetime(),
 });
+
+// GET /api/appointments  -> a patient sees only their own appointments
+export async function GET(req: NextRequest) {
+  await connection();
+
+  const auth = await requireRole(req, ["PATIENT"]);
+  if ("error" in auth) return auth.error;
+
+  const patient = await prisma.patient.findUnique({ where: { userId: auth.user.id } });
+  if (!patient) {
+    return NextResponse.json({ error: "Patient profile not found" }, { status: 403 });
+  }
+
+  // Filtering by the logged-in patient's id is what keeps patients isolated from each other
+  const appointments = await prisma.appointment.findMany({
+    where: { patientId: patient.id },
+    orderBy: { startTime: "desc" },
+    select: {
+      id: true,
+      startTime: true,
+      endTime: true,
+      status: true,
+      cancelReason: true,
+      service: { select: { name: true } },
+      clinician: { select: { user: { select: { name: true } } } },
+    },
+  });
+
+  return NextResponse.json({
+    appointments: appointments.map((a) => ({
+      id: a.id,
+      startTime: a.startTime,
+      endTime: a.endTime,
+      status: a.status,
+      cancelReason: a.cancelReason,
+      serviceName: a.service.name,
+      doctorName: a.clinician.user.name,
+    })),
+  });
+}
 
 // POST /api/appointments  -> a patient requests an appointment
 export async function POST(req: NextRequest) {

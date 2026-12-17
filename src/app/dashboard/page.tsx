@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 type User = { id: string; name: string; email: string; role: string };
 
@@ -69,9 +70,32 @@ export default function DashboardPage() {
         </button>
       </header>
 
-      <p className="mt-6 text-slate-700">
-        Login works. Appointment screens for the {ROLE_TEXT[user.role]?.toLowerCase()} role come next.
-      </p>
+      {user.role === "PATIENT" ? (
+        <nav className="mt-6 flex flex-wrap gap-3" aria-label="Main">
+          <Link
+            href="/book"
+            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            Book an appointment
+          </Link>
+          <Link
+            href="/appointments"
+            className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100"
+          >
+            My appointments
+          </Link>
+          <Link
+            href="/services"
+            className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100"
+          >
+            Services &amp; doctors
+          </Link>
+        </nav>
+      ) : (
+        <p className="mt-6 text-sm text-slate-500">
+          Screens for the {ROLE_TEXT[user.role]?.toLowerCase()} role come next.
+        </p>
+      )}
     </main>
   );
 }
