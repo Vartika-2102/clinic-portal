@@ -91,6 +91,21 @@ export default function DashboardPage() {
             Services &amp; doctors
           </Link>
         </nav>
+      ) : user.role === "RECEPTIONIST" || user.role === "ADMIN" ? (
+        <nav className="mt-6 flex flex-wrap gap-3" aria-label="Main">
+          <Link
+            href="/staff/appointments"
+            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            Manage appointments
+          </Link>
+          <Link
+            href="/services"
+            className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100"
+          >
+            Services &amp; doctors
+          </Link>
+        </nav>
       ) : (
         <p className="mt-6 text-sm text-slate-500">
           Screens for the {ROLE_TEXT[user.role]?.toLowerCase()} role come next.

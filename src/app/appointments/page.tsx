@@ -150,7 +150,7 @@ export default function AppointmentsPage() {
                 </span>
               </div>
 
-              {a.status === "CANCELLED" && a.cancelReason && (
+              {(a.status === "CANCELLED" || a.status === "REJECTED") && a.cancelReason && (
                 <p className="mt-2 text-sm text-slate-500">Reason: {a.cancelReason}</p>
               )}
 
