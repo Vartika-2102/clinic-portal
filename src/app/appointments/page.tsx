@@ -10,6 +10,7 @@ type Appointment = {
   endTime: string;
   status: string;
   cancelReason: string | null;
+  hasSummary: boolean;
   serviceName: string;
   doctorName: string;
 };
@@ -55,6 +56,11 @@ export default function AppointmentsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [cancelError, setCancelError] = useState("");
 
+  const [summaryId, setSummaryId] = useState<string | null>(null);
+  const [summaryText, setSummaryText] = useState("");
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryError, setSummaryError] = useState("");
+
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/appointments");
@@ -99,6 +105,23 @@ export default function AppointmentsPage() {
       setCancelError("Could not reach the server. Please try again.");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function openSummary(id: string) {
+    setSummaryId(id);
+    setSummaryText("");
+    setSummaryError("");
+    setSummaryLoading(true);
+    try {
+      const res = await fetch(`/api/appointments/${id}/summary`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "failed");
+      setSummaryText(data.summary.notes);
+    } catch (e) {
+      setSummaryError(e instanceof Error ? e.message : "Could not load the summary");
+    } finally {
+      setSummaryLoading(false);
     }
   }
 
@@ -152,6 +175,34 @@ export default function AppointmentsPage() {
 
               {(a.status === "CANCELLED" || a.status === "REJECTED") && a.cancelReason && (
                 <p className="mt-2 text-sm text-slate-500">Reason: {a.cancelReason}</p>
+              )}
+
+              {a.status === "COMPLETED" && a.hasSummary && summaryId !== a.id && (
+                <button
+                  type="button"
+                  onClick={() => openSummary(a.id)}
+                  className="mt-3 rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
+                >
+                  View visit summary
+                </button>
+              )}
+
+              {summaryId === a.id && (
+                <div className="mt-3 rounded-md bg-blue-50 p-3">
+                  <h3 className="text-sm font-medium text-slate-800">Visit summary</h3>
+                  {summaryLoading && <p className="mt-1 text-sm text-slate-600">Loading...</p>}
+                  {summaryError && <p className="mt-1 text-sm text-red-600">{summaryError}</p>}
+                  {!summaryLoading && !summaryError && (
+                    <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800">{summaryText}</p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSummaryId(null)}
+                    className="mt-2 rounded-md border border-slate-300 bg-white px-3 py-1 text-sm hover:bg-slate-100"
+                  >
+                    Close
+                  </button>
+                </div>
               )}
 
               {canCancel && cancellingId !== a.id && (
