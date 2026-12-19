@@ -70,7 +70,7 @@ export default function AppointmentsPage() {
       }
       if (!res.ok) throw new Error("failed");
       const data = await res.json();
-      setItems(data.appointments);
+      setItems(data.appointments);setNow(Date.now());
       setError("");
     } catch {
       setError("Could not load your appointments. Please try again.");
@@ -125,7 +125,7 @@ export default function AppointmentsPage() {
     }
   }
 
-  const now = Date.now();
+  const [now, setNow] = useState(0);
 
   return (
     <main className="mx-auto max-w-2xl p-6">
