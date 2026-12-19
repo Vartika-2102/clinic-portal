@@ -1,4 +1,10 @@
-import { PrismaClient, Role, AppointmentStatus } from "@prisma/client";
+
+import {
+  PrismaClient,
+  Role,
+  AppointmentStatus,
+  Prisma,
+} from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
@@ -8,7 +14,11 @@ const DEMO_PASSWORD = "Demo@1234"; // synthetic demo accounts only
 function weekday(offset: number, h: number, m: number) {
   const d = new Date();
   d.setDate(d.getDate() + offset);
-  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + (offset >= 0 ? 1 : -1));
+
+  while (d.getDay() === 0 || d.getDay() === 6) {
+    d.setDate(d.getDate() + (offset >= 0 ? 1 : -1));
+  }
+
   d.setHours(h, m, 0, 0);
   return d;
 }
@@ -34,18 +44,41 @@ async function main() {
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
 
   await prisma.user.create({
-    data: { email: "admin@demo.clinic", name: "Asha Admin", role: Role.ADMIN, passwordHash },
+    data: {
+      email: "admin@demo.clinic",
+      name: "Asha Admin",
+      role: Role.ADMIN,
+      passwordHash,
+    },
   });
+
   const reception = await prisma.user.create({
-    data: { email: "reception@demo.clinic", name: "Rahul Reception", role: Role.RECEPTIONIST, passwordHash },
+    data: {
+      email: "reception@demo.clinic",
+      name: "Rahul Reception",
+      role: Role.RECEPTIONIST,
+      passwordHash,
+    },
   });
 
   const services = await Promise.all(
     [
-      { name: "General Consultation", durationMinutes: 30, description: "Routine check-up and advice" },
-      { name: "Dental Check-up", durationMinutes: 30, description: "Cleaning and oral examination" },
-      { name: "Physiotherapy Session", durationMinutes: 60, description: "Guided rehab session" },
-    ].map((data) => prisma.service.create({ data })),
+      {
+        name: "General Consultation",
+        durationMinutes: 30,
+        description: "Routine check-up and advice",
+      },
+      {
+        name: "Dental Check-up",
+        durationMinutes: 30,
+        description: "Cleaning and oral examination",
+      },
+      {
+        name: "Physiotherapy Session",
+        durationMinutes: 60,
+        description: "Guided rehab session",
+      },
+    ].map((data) => prisma.service.create({ data }))
   );
 
   // Mon–Fri, 09:00–13:00 and 14:00–17:00
@@ -55,12 +88,30 @@ async function main() {
   ]);
 
   const clinicianSeed = [
-    { email: "dr.mehta@demo.clinic", name: "Dr. Kavya Mehta", specialization: "General Physician", svc: [0] },
-    { email: "dr.khan@demo.clinic", name: "Dr. Imran Khan", specialization: "Dentist", svc: [1] },
-    { email: "dr.iyer@demo.clinic", name: "Dr. Neha Iyer", specialization: "Physiotherapist", svc: [2] },
+    {
+      email: "dr.mehta@demo.clinic",
+      name: "Dr. Kavya Mehta",
+      specialization: "General Physician",
+      svc: [0],
+    },
+    {
+      email: "dr.khan@demo.clinic",
+      name: "Dr. Imran Khan",
+      specialization: "Dentist",
+      svc: [1],
+    },
+    {
+      email: "dr.iyer@demo.clinic",
+      name: "Dr. Neha Iyer",
+      specialization: "Physiotherapist",
+      svc: [2],
+    },
   ];
 
-  const clinicians = [];
+  const clinicians: Prisma.UserGetPayload<{
+    include: { clinician: true };
+  }>[] = [];
+
   for (const c of clinicianSeed) {
     const user = await prisma.user.create({
       data: {
@@ -72,18 +123,35 @@ async function main() {
           create: {
             specialization: c.specialization,
             bio: `${c.name} is a demo ${c.specialization.toLowerCase()}.`,
-            services: { create: c.svc.map((i) => ({ serviceId: services[i].id })) },
-            availability: { create: availability },
+            services: {
+              create: c.svc.map((i) => ({
+                serviceId: services[i].id,
+              })),
+            },
+            availability: {
+              create: availability,
+            },
           },
         },
       },
       include: { clinician: true },
     });
+
     clinicians.push(user);
   }
 
-  const patientNames = ["Aman Verma", "Priya Singh", "Rohit Gupta", "Sana Ali", "Vikram Rao"];
-  const patients = [];
+  const patientNames = [
+    "Aman Verma",
+    "Priya Singh",
+    "Rohit Gupta",
+    "Sana Ali",
+    "Vikram Rao",
+  ];
+
+  const patients: Prisma.UserGetPayload<{
+    include: { patient: true };
+  }>[] = [];
+
   for (const [i, name] of patientNames.entries()) {
     const user = await prisma.user.create({
       data: {
@@ -102,20 +170,52 @@ async function main() {
       },
       include: { patient: true },
     });
+
     patients.push(user);
   }
 
-  async function book(p: number, c: number, s: number, start: Date, status: AppointmentStatus) {
-    const end = new Date(start.getTime() + services[s].durationMinutes * 60_000);
-    const history: { fromStatus: AppointmentStatus | null; toStatus: AppointmentStatus; changedById: string }[] = [
-      { fromStatus: null, toStatus: AppointmentStatus.REQUESTED, changedById: patients[p].id },
+  async function book(
+    p: number,
+    c: number,
+    s: number,
+    start: Date,
+    status: AppointmentStatus
+  ) {
+    const end = new Date(
+      start.getTime() + services[s].durationMinutes * 60_000
+    );
+
+    const history: {
+      fromStatus: AppointmentStatus | null;
+      toStatus: AppointmentStatus;
+      changedById: string;
+    }[] = [
+      {
+        fromStatus: null,
+        toStatus: AppointmentStatus.REQUESTED,
+        changedById: patients[p].id,
+      },
     ];
-    if (status === AppointmentStatus.CONFIRMED || status === AppointmentStatus.COMPLETED) {
-      history.push({ fromStatus: AppointmentStatus.REQUESTED, toStatus: AppointmentStatus.CONFIRMED, changedById: reception.id });
+
+    if (
+      status === AppointmentStatus.CONFIRMED ||
+      status === AppointmentStatus.COMPLETED
+    ) {
+      history.push({
+        fromStatus: AppointmentStatus.REQUESTED,
+        toStatus: AppointmentStatus.CONFIRMED,
+        changedById: reception.id,
+      });
     }
+
     if (status === AppointmentStatus.COMPLETED) {
-      history.push({ fromStatus: AppointmentStatus.CONFIRMED, toStatus: AppointmentStatus.COMPLETED, changedById: clinicians[c].id });
+      history.push({
+        fromStatus: AppointmentStatus.CONFIRMED,
+        toStatus: AppointmentStatus.COMPLETED,
+        changedById: clinicians[c].id,
+      });
     }
+
     return prisma.appointment.create({
       data: {
         patientId: patients[p].patient!.id,
@@ -124,21 +224,51 @@ async function main() {
         startTime: start,
         endTime: end,
         status,
-        history: { create: history },
+        history: {
+          create: history,
+        },
       },
     });
   }
 
-  await book(0, 0, 0, weekday(1, 10, 0), AppointmentStatus.CONFIRMED);
-  await book(1, 0, 0, weekday(1, 10, 30), AppointmentStatus.REQUESTED);
-  await book(3, 2, 2, weekday(2, 15, 0), AppointmentStatus.REQUESTED);
-  const past = await book(2, 1, 1, weekday(-3, 11, 0), AppointmentStatus.COMPLETED);
+  await book(
+    0,
+    0,
+    0,
+    weekday(1, 10, 0),
+    AppointmentStatus.CONFIRMED
+  );
+
+  await book(
+    1,
+    0,
+    0,
+    weekday(1, 10, 30),
+    AppointmentStatus.REQUESTED
+  );
+
+  await book(
+    3,
+    2,
+    2,
+    weekday(2, 15, 0),
+    AppointmentStatus.REQUESTED
+  );
+
+  const past = await book(
+    2,
+    1,
+    1,
+    weekday(-3, 11, 0),
+    AppointmentStatus.COMPLETED
+  );
 
   await prisma.visitSummary.create({
     data: {
       appointmentId: past.id,
       clinicianId: clinicians[1].clinician!.id,
-      notes: "Routine dental check-up. No cavities found. Next check-up in 6 months.",
+      notes:
+        "Routine dental check-up. No cavities found. Next check-up in 6 months.",
     },
   });
 
@@ -147,7 +277,10 @@ async function main() {
       patientId: patients[4].patient!.id,
       subject: "Question about physiotherapy timings",
       messages: {
-        create: { authorId: patients[4].id, body: "Are evening physiotherapy slots available?" },
+        create: {
+          authorId: patients[4].id,
+          body: "Are evening physiotherapy slots available?",
+        },
       },
     },
   });
@@ -161,7 +294,10 @@ async function main() {
     },
   });
 
-  console.log("Seed complete. All demo accounts use password:", DEMO_PASSWORD);
+  console.log(
+    "Seed complete. All demo accounts use password:",
+    DEMO_PASSWORD
+  );
 }
 
 main()
