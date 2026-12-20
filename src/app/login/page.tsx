@@ -1,3 +1,4 @@
+
 "use client";
 
 import { FormEvent, useState } from "react";
@@ -15,17 +16,21 @@ export default function LoginPage() {
     e.preventDefault();
     setError("");
     setLoading(true);
+
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
+
       const data = await res.json();
+
       if (!res.ok) {
         setError(data.error ?? "Something went wrong. Please try again.");
         return;
       }
+
       router.push("/dashboard");
     } catch {
       setError("Could not reach the server. Check your connection and try again.");
@@ -38,7 +43,9 @@ export default function LoginPage() {
     <main className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
       <div className="w-full max-w-md rounded-xl bg-white p-8 shadow">
         <h1 className="text-2xl font-bold text-slate-900">Clinic Portal</h1>
-        <p className="mt-1 text-sm text-slate-600">Sign in to your account</p>
+        <p className="mt-1 text-sm text-slate-600">
+          Sign in to your account
+        </p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
           <div>
@@ -69,6 +76,15 @@ export default function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-200"
             />
+
+            <div className="mt-2 text-right">
+              <Link
+                href="/forgot-password"
+                className="text-sm font-medium text-blue-600 hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
           </div>
 
           <div aria-live="polite" className="min-h-5 text-sm text-red-600">

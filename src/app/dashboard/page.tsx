@@ -177,6 +177,11 @@ export default function DashboardPage() {
                 title="Audit Logs"
                 description="Review important clinic activities."
               />
+              <NavCard
+                href="/staff/enquiries"
+                title="Patient Enquiries"
+                description="Review, assign and respond to patient enquiries."
+              />
             </div>
           </>
         )}
@@ -196,6 +201,11 @@ export default function DashboardPage() {
                 href="/services"
                 title="Services & Doctors"
                 description="View available services and clinicians."
+              />
+              <NavCard
+                href="/staff/enquiries"
+                title="Patient Enquiries"
+                description="Manage patient enquiries and respond to messages."
               />
             </div>
           </>
@@ -221,6 +231,11 @@ export default function DashboardPage() {
                 href="/services"
                 title="Services & Doctors"
                 description="Explore clinic services."
+              />
+              <NavCard
+                href="/enquiries"
+                title="My Enquiries"
+                description="Submit enquiries and communicate with clinic staff."
               />
             </div>
           </>
