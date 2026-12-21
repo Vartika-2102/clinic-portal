@@ -12,6 +12,15 @@ type User = {
   role: string;
 };
 
+type Notification = {
+  id: string;
+  type: string;
+  message: string;
+  link: string | null;
+  readAt: string | null;
+  createdAt: string;
+};
+
 const ROLE_TEXT: Record<string, string> = {
   PATIENT: "Patient",
   RECEPTIONIST: "Receptionist",
@@ -46,9 +55,57 @@ function NavCard({
 
 export default function DashboardPage() {
   const router = useRouter();
+
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationError, setNotificationError] = useState("");
+  const [markingId, setMarkingId] = useState<string | null>(null);
+
+  async function loadNotifications() {
+    try {
+      const res = await fetch("/api/notifications");
+
+      if (!res.ok) {
+        throw new Error("Could not load notifications.");
+      }
+
+      const data = await res.json();
+
+      setNotifications(data.notifications ?? []);
+      setUnreadCount(data.unreadCount ?? 0);
+      setNotificationError("");
+    } catch {
+      setNotificationError("Unable to load notifications.");
+    }
+  }
+
+  async function markAsRead(notificationId: string) {
+    try {
+      setMarkingId(notificationId);
+
+      const res = await fetch("/api/notifications", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ notificationId }),
+      });
+
+      if (!res.ok) {
+        throw new Error("Could not update notification.");
+      }
+
+      await loadNotifications();
+    } catch {
+      setNotificationError("Unable to mark notification as read.");
+    } finally {
+      setMarkingId(null);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -68,13 +125,17 @@ export default function DashboardPage() {
 
         const data = await res.json();
 
-        if (!cancelled) setUser(data.user);
+        if (!cancelled) {
+          setUser(data.user);
+        }
       } catch {
         if (!cancelled) {
           setError("Unable to load dashboard. Please try again.");
         }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     })();
 
@@ -82,6 +143,12 @@ export default function DashboardPage() {
       cancelled = true;
     };
   }, [router]);
+
+  useEffect(() => {
+    if (user?.role === "PATIENT") {
+      loadNotifications();
+    }
+  }, [user]);
 
   async function handleLogout() {
     try {
@@ -147,46 +214,14 @@ export default function DashboardPage() {
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <NavCard
-                href="/staff/appointments"
-                title="All Appointments"
-                description="View and manage clinic appointments."
-              />
-              <NavCard
-                href="/services"
-                title="Services & Doctors"
-                description="View available clinic services and clinicians."
-              />
-              <NavCard
-                href="/admin/users"
-                title="User Management"
-                description="Manage clinic accounts and user roles."
-              />
-              <NavCard
-                href="/admin/clinicians"
-                title="Clinician Management"
-                description="Manage clinician profiles and availability."
-              />
-              <NavCard
-                href="/admin/services"
-                title="Service Management"
-                description="Manage clinic services."
-              />
-              <NavCard
-                href="/admin/audit-logs"
-                title="Audit Logs"
-                description="Review important clinic activities."
-              />
-              <NavCard
-                href="/admin/reports"
-                title="Operational Reports"
-                description="View appointment statistics and clinic performance."
-              />
-              <NavCard
-                href="/staff/enquiries"
-                title="Patient Enquiries"
-                description="Review, assign and respond to patient enquiries."
-              />
+              <NavCard href="/staff/appointments" title="All Appointments" description="View and manage clinic appointments." />
+              <NavCard href="/services" title="Services & Doctors" description="View available clinic services and clinicians." />
+              <NavCard href="/admin/users" title="User Management" description="Manage clinic accounts and user roles." />
+              <NavCard href="/admin/clinicians" title="Clinician Management" description="Manage clinician profiles and availability." />
+              <NavCard href="/admin/services" title="Service Management" description="Manage clinic services." />
+              <NavCard href="/admin/audit-logs" title="Audit Logs" description="Review important clinic activities." />
+              <NavCard href="/admin/reports" title="Operational Reports" description="View appointment statistics and clinic performance." />
+              <NavCard href="/staff/enquiries" title="Patient Enquiries" description="Review, assign and respond to patient enquiries." />
             </div>
           </>
         )}
@@ -197,56 +232,115 @@ export default function DashboardPage() {
               Reception Dashboard
             </h2>
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <NavCard
-                href="/staff/appointments"
-                title="Manage Appointments"
-                description="Confirm, reject and cancel appointment requests."
-              />
-              <NavCard
-                href="/services"
-                title="Services & Doctors"
-                description="View available services and clinicians."
-              />
-              <NavCard
-                href="/staff/enquiries"
-                title="Patient Enquiries"
-                description="Manage patient enquiries and respond to messages."
-              />
+              <NavCard href="/staff/appointments" title="Manage Appointments" description="Confirm, reject and cancel appointment requests." />
+              <NavCard href="/services" title="Services & Doctors" description="View available clinic services and clinicians." />
+              <NavCard href="/staff/enquiries" title="Patient Enquiries" description="Manage patient enquiries and respond to messages." />
             </div>
           </>
         )}
 
         {user.role === "PATIENT" && (
           <>
-            <h2 className="text-xl font-bold text-slate-900">
-              Patient Dashboard
-            </h2>
-            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <NavCard
-                href="/book"
-                title="Book Appointment"
-                description="Find a clinician and book a visit."
-              />
-              <NavCard
-                href="/appointments"
-                title="My Appointments"
-                description="View your appointment history."
-              />
-              <NavCard
-                href="/services"
-                title="Services & Doctors"
-                description="Explore clinic services."
-              />
-              <NavCard
-                href="/enquiries"
-                title="My Enquiries"
-                description="Submit enquiries and communicate with clinic staff."
-              />
-              <NavCard
-                href="/documents"
-                title="My Medical Documents"
-                description="Upload, view and download your medical documents securely."
-              />
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-xl font-bold text-slate-900">
+                Patient Dashboard
+              </h2>
+
+              <span className="rounded-full bg-blue-100 px-4 py-2 text-sm font-semibold text-blue-700">
+                {unreadCount} Unread Notifications
+              </span>
+            </div>
+
+            <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900">
+                    Notifications
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Your latest appointment and clinic updates.
+                  </p>
+                </div>
+
+                <button
+                  onClick={loadNotifications}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Refresh
+                </button>
+              </div>
+
+              {notificationError && (
+                <p className="mb-3 text-sm text-red-600">
+                  {notificationError}
+                </p>
+              )}
+
+              {notifications.length === 0 ? (
+                <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-500">
+                  No notifications yet.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {notifications.slice(0, 10).map((notification) => (
+                    <div
+                      key={notification.id}
+                      className={`rounded-lg border p-4 ${
+                        notification.readAt
+                          ? "border-slate-200 bg-white"
+                          : "border-blue-200 bg-blue-50"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium text-slate-900">
+                            {notification.message}
+                          </p>
+
+                          <p className="mt-2 text-xs text-slate-500">
+                            {new Date(notification.createdAt).toLocaleString()}
+                          </p>
+
+                          {notification.link && (
+                            <Link
+                              href={notification.link}
+                              className="mt-2 inline-block text-sm font-medium text-blue-600 hover:underline"
+                            >
+                              View details →
+                            </Link>
+                          )}
+                        </div>
+
+                        {!notification.readAt && (
+                          <button
+                            onClick={() => markAsRead(notification.id)}
+                            disabled={markingId === notification.id}
+                            className="rounded-lg border border-blue-300 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+                          >
+                            {markingId === notification.id
+                              ? "Updating..."
+                              : "Mark as read"}
+                          </button>
+                        )}
+
+                        {notification.readAt && (
+                          <span className="text-xs font-medium text-green-700">
+                            Read
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <NavCard href="/book" title="Book Appointment" description="Find a clinician and book a visit." />
+              <NavCard href="/appointments" title="My Appointments" description="View your appointment history." />
+              <NavCard href="/services" title="Services & Doctors" description="Explore clinic services." />
+              <NavCard href="/enquiries" title="My Enquiries" description="Submit enquiries and communicate with clinic staff." />
+              <NavCard href="/documents" title="My Medical Documents" description="Upload, view and download your medical documents securely." />
             </div>
           </>
         )}
@@ -257,26 +351,10 @@ export default function DashboardPage() {
               Clinician Dashboard
             </h2>
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <NavCard
-                href="/clinician/appointments"
-                title="My Appointments"
-                description="View patients and manage appointments."
-              />
-              <NavCard
-                href="/clinician/availability"
-                title="My Availability"
-                description="Set and manage your weekly working days and hours."
-              />
-              <NavCard
-                href="/services"
-                title="Services & Doctors"
-                description="View clinic services."
-              />
-              <NavCard
-                href="/documents"
-                title="Patient Documents"
-                description="Access and upload documents for your authorised appointments."
-              />
+              <NavCard href="/clinician/appointments" title="My Appointments" description="View patients and manage appointments." />
+              <NavCard href="/clinician/availability" title="My Availability" description="Set and manage your weekly working days and hours." />
+              <NavCard href="/services" title="Services & Doctors" description="View clinic services." />
+              <NavCard href="/documents" title="Patient Documents" description="Access and upload documents for your authorised appointments." />
             </div>
           </>
         )}
