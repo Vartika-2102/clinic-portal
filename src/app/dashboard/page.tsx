@@ -178,6 +178,11 @@ export default function DashboardPage() {
                 description="Review important clinic activities."
               />
               <NavCard
+                href="/admin/reports"
+                title="Operational Reports"
+                description="View appointment statistics and clinic performance."
+              />
+              <NavCard
                 href="/staff/enquiries"
                 title="Patient Enquiries"
                 description="Review, assign and respond to patient enquiries."
@@ -237,6 +242,11 @@ export default function DashboardPage() {
                 title="My Enquiries"
                 description="Submit enquiries and communicate with clinic staff."
               />
+              <NavCard
+                href="/documents"
+                title="My Medical Documents"
+                description="Upload, view and download your medical documents securely."
+              />
             </div>
           </>
         )}
@@ -261,6 +271,11 @@ export default function DashboardPage() {
                 href="/services"
                 title="Services & Doctors"
                 description="View clinic services."
+              />
+              <NavCard
+                href="/documents"
+                title="Patient Documents"
+                description="Access and upload documents for your authorised appointments."
               />
             </div>
           </>

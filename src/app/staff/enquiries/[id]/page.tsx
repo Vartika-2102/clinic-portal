@@ -2,7 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 
 type Message = {
@@ -35,25 +35,54 @@ type StaffMember = {
   id: string;
   name: string;
   email: string;
+  role: string;
 };
 
-export default function StaffEnquiryDetailsPage() {
-  const params = useParams();
-  const router = useRouter();
-  const id = params.id as string;
+type Props = {
+  params: Promise<{ id: string }>;
+};
 
+export default function StaffEnquiryDetailsPage({ params }: Props) {
+  const router = useRouter();
+
+  const [id, setId] = useState("");
   const [enquiry, setEnquiry] = useState<Enquiry | null>(null);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [reply, setReply] = useState("");
   const [assignee, setAssignee] = useState("");
-  const [status, setStatus] = useState("OPEN");
+  const [status, setStatus] = useState<
+    "OPEN" | "ASSIGNED" | "ANSWERED" | "CLOSED"
+  >("OPEN");
+
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  // Resolve dynamic route params safely in Next.js 16.
+  useEffect(() => {
+    let active = true;
+
+    params.then((value) => {
+      if (active) {
+        setId(value.id);
+      }
+    }).catch(() => {
+      if (active) {
+        setError("Unable to read enquiry ID.");
+        setLoading(false);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [params]);
+
   const loadEnquiry = useCallback(async () => {
+    if (!id) return;
+
     setLoading(true);
     setError("");
 
@@ -68,13 +97,19 @@ export default function StaffEnquiryDetailsPage() {
         throw new Error(data.error || "Unable to load enquiry.");
       }
 
-      setEnquiry(data.enquiry);
-      setAssignee(data.enquiry.assignedToId || "");
-      setStatus(data.enquiry.status);
+      const enquiryData: Enquiry = {
+        ...data.enquiry,
+        messages: data.messages ?? [],
+      };
+
+      setEnquiry(enquiryData);
+      setAssignee(enquiryData.assignedToId || "");
+      setStatus(enquiryData.status);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Something went wrong."
       );
+      setEnquiry(null);
     } finally {
       setLoading(false);
     }
@@ -82,32 +117,37 @@ export default function StaffEnquiryDetailsPage() {
 
   const loadStaff = useCallback(async () => {
     try {
-      const response = await fetch("/api/admin/users", {
+      const response = await fetch("/api/staff/assignees", {
         cache: "no-store",
       });
 
       const data = await response.json();
 
-      if (!response.ok) return;
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to load staff members.");
+      }
 
       const users = Array.isArray(data.users) ? data.users : [];
 
-      setStaff(
-        users.filter(
-          (user: StaffMember & { role?: string; isActive?: boolean }) =>
-            ["RECEPTIONIST", "ADMIN"].includes(user.role || "") &&
-            user.isActive !== false
-        )
+      setStaff(users);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load staff members."
       );
-    } catch {
-      // Staff list is optional; enquiry details remain available.
     }
   }, []);
 
   useEffect(() => {
-    loadEnquiry();
+    if (id) {
+      loadEnquiry();
+    }
+  }, [id, loadEnquiry]);
+
+  useEffect(() => {
     loadStaff();
-  }, [loadEnquiry, loadStaff]);
+  }, [loadStaff]);
 
   async function sendReply() {
     if (reply.trim().length < 5) {
@@ -122,8 +162,12 @@ export default function StaffEnquiryDetailsPage() {
     try {
       const response = await fetch(`/api/enquiries/${id}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: reply.trim() }),
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          message: reply.trim(),
+        }),
       });
 
       const data = await response.json();
@@ -134,6 +178,7 @@ export default function StaffEnquiryDetailsPage() {
 
       setReply("");
       setSuccess("Reply sent successfully.");
+
       await loadEnquiry();
     } catch (err) {
       setError(
@@ -152,7 +197,9 @@ export default function StaffEnquiryDetailsPage() {
     try {
       const response = await fetch(`/api/staff/enquiries/${id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify({
           assignedToId: assignee || null,
           status,
@@ -166,6 +213,7 @@ export default function StaffEnquiryDetailsPage() {
       }
 
       setSuccess("Enquiry updated successfully.");
+
       await loadEnquiry();
     } catch (err) {
       setError(
@@ -176,7 +224,7 @@ export default function StaffEnquiryDetailsPage() {
     }
   }
 
-  if (loading) {
+  if (loading || !id) {
     return (
       <main className="min-h-screen bg-gray-50 p-8 text-center text-gray-500">
         Loading enquiry...
@@ -191,6 +239,7 @@ export default function StaffEnquiryDetailsPage() {
           <p className="text-red-600">
             {error || "Enquiry not found."}
           </p>
+
           <Link
             href="/staff/enquiries"
             className="mt-4 inline-block text-blue-600 underline"
@@ -207,11 +256,13 @@ export default function StaffEnquiryDetailsPage() {
   return (
     <main className="min-h-screen bg-gray-50 px-4 py-8 sm:px-6">
       <div className="mx-auto max-w-5xl">
+
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">
               Enquiry Details
             </h1>
+
             <p className="mt-1 text-sm text-gray-500">
               Review and respond to the patient's enquiry.
             </p>
@@ -245,10 +296,14 @@ export default function StaffEnquiryDetailsPage() {
           <div className="mt-3 space-y-1 text-sm text-gray-600">
             <p>Patient: {enquiry.patient.user.name}</p>
             <p>Email: {enquiry.patient.user.email}</p>
+
             <p>
               Created: {new Date(enquiry.createdAt).toLocaleString()}
             </p>
-            <p>Status: <strong>{enquiry.status}</strong></p>
+
+            <p>
+              Status: <strong>{enquiry.status}</strong>
+            </p>
           </div>
         </section>
 
@@ -262,6 +317,7 @@ export default function StaffEnquiryDetailsPage() {
               <label className="mb-2 block text-sm font-medium text-gray-700">
                 Assign to staff
               </label>
+
               <select
                 value={assignee}
                 onChange={(e) => setAssignee(e.target.value)}
@@ -269,21 +325,37 @@ export default function StaffEnquiryDetailsPage() {
                 className="w-full rounded-lg border border-gray-300 p-3 text-sm disabled:bg-gray-100"
               >
                 <option value="">Unassigned</option>
+
                 {staff.map((member) => (
                   <option key={member.id} value={member.id}>
                     {member.name} ({member.email})
                   </option>
                 ))}
               </select>
+
+              {staff.length === 0 && (
+                <p className="mt-1 text-xs text-amber-600">
+                  No active staff members found.
+                </p>
+              )}
             </div>
 
             <div>
               <label className="mb-2 block text-sm font-medium text-gray-700">
                 Enquiry status
               </label>
+
               <select
                 value={status}
-                onChange={(e) => setStatus(e.target.value)}
+                onChange={(e) =>
+                  setStatus(
+                    e.target.value as
+                      | "OPEN"
+                      | "ASSIGNED"
+                      | "ANSWERED"
+                      | "CLOSED"
+                  )
+                }
                 disabled={closed}
                 className="w-full rounded-lg border border-gray-300 p-3 text-sm disabled:bg-gray-100"
               >
@@ -318,10 +390,12 @@ export default function StaffEnquiryDetailsPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="font-semibold text-gray-800">
                     {message.author.name}
+
                     <span className="ml-2 text-xs font-normal text-gray-500">
                       {message.author.role}
                     </span>
                   </p>
+
                   <p className="text-xs text-gray-400">
                     {new Date(message.createdAt).toLocaleString()}
                   </p>

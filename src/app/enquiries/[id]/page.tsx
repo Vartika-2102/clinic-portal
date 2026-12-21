@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -21,47 +20,25 @@ type Enquiry = {
   subject: string;
   status: "OPEN" | "ASSIGNED" | "ANSWERED" | "CLOSED";
   createdAt: string;
-  assignedToId: string | null;
-  patient: {
-    user: {
-      name: string;
-      email: string;
-    };
-  };
-  messages: Message[];
-};
-
-type StaffMember = {
-  id: string;
-  name: string;
-  email: string;
-  role?: string;
-  isActive?: boolean;
 };
 
 type Props = {
   params: Promise<{ id: string }>;
 };
 
-export default function StaffEnquiryDetailsPage({ params }: Props) {
+export default function PatientEnquiryDetailsPage({ params }: Props) {
   const router = useRouter();
 
   const [id, setId] = useState("");
   const [enquiry, setEnquiry] = useState<Enquiry | null>(null);
-  const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [reply, setReply] = useState("");
-  const [assignee, setAssignee] = useState("");
-  const [status, setStatus] = useState<
-    "OPEN" | "ASSIGNED" | "ANSWERED" | "CLOSED"
-  >("OPEN");
 
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
-  const [updating, setUpdating] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  // Get enquiry ID from route params
   useEffect(() => {
     let active = true;
 
@@ -76,7 +53,6 @@ export default function StaffEnquiryDetailsPage({ params }: Props) {
     };
   }, [params]);
 
-  // Load enquiry details and messages
   const loadEnquiry = useCallback(async () => {
     if (!id) return;
 
@@ -94,14 +70,8 @@ export default function StaffEnquiryDetailsPage({ params }: Props) {
         throw new Error(data.error || "Unable to load enquiry.");
       }
 
-      const enquiryData: Enquiry = {
-        ...data.enquiry,
-        messages: data.messages ?? [],
-      };
-
-      setEnquiry(enquiryData);
-      setAssignee(enquiryData.assignedToId || "");
-      setStatus(enquiryData.status);
+      setEnquiry(data.enquiry);
+      setMessages(Array.isArray(data.messages) ? data.messages : []);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Something went wrong."
@@ -112,42 +82,12 @@ export default function StaffEnquiryDetailsPage({ params }: Props) {
     }
   }, [id]);
 
-  // Load active staff members
-  const loadStaff = useCallback(async () => {
-    try {
-      const response = await fetch("/api/admin/users", {
-        cache: "no-store",
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) return;
-
-      const users = Array.isArray(data.users) ? data.users : [];
-
-      setStaff(
-        users.filter(
-          (user: StaffMember) =>
-            ["RECEPTIONIST", "ADMIN"].includes(user.role || "") &&
-            user.isActive !== false
-        )
-      );
-    } catch {
-      setStaff([]);
-    }
-  }, []);
-
   useEffect(() => {
     if (id) {
       loadEnquiry();
     }
   }, [id, loadEnquiry]);
 
-  useEffect(() => {
-    loadStaff();
-  }, [loadStaff]);
-
-  // Send staff reply
   async function sendReply() {
     if (reply.trim().length < 5) {
       setError("Reply must contain at least 5 characters.");
@@ -176,7 +116,7 @@ export default function StaffEnquiryDetailsPage({ params }: Props) {
       }
 
       setReply("");
-      setSuccess("Reply sent successfully.");
+      setSuccess("Your reply has been sent successfully.");
 
       await loadEnquiry();
     } catch (err) {
@@ -185,42 +125,6 @@ export default function StaffEnquiryDetailsPage({ params }: Props) {
       );
     } finally {
       setSending(false);
-    }
-  }
-
-  // Assign enquiry and update status
-  async function updateEnquiry() {
-    setUpdating(true);
-    setError("");
-    setSuccess("");
-
-    try {
-      const response = await fetch(`/api/staff/enquiries/${id}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          assignedToId: assignee || null,
-          status,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Unable to update enquiry.");
-      }
-
-      setSuccess("Enquiry updated successfully.");
-
-      await loadEnquiry();
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to update enquiry."
-      );
-    } finally {
-      setUpdating(false);
     }
   }
 
@@ -241,10 +145,10 @@ export default function StaffEnquiryDetailsPage({ params }: Props) {
           </p>
 
           <Link
-            href="/staff/enquiries"
+            href="/enquiries"
             className="mt-4 inline-block text-blue-600 underline"
           >
-            Back to enquiries
+            Back to My Enquiries
           </Link>
         </div>
       </main>
@@ -253,6 +157,21 @@ export default function StaffEnquiryDetailsPage({ params }: Props) {
 
   const closed = enquiry.status === "CLOSED";
 
+  function statusStyle(status: string) {
+    switch (status) {
+      case "OPEN":
+        return "bg-blue-100 text-blue-700";
+      case "ASSIGNED":
+        return "bg-amber-100 text-amber-700";
+      case "ANSWERED":
+        return "bg-green-100 text-green-700";
+      case "CLOSED":
+        return "bg-gray-200 text-gray-700";
+      default:
+        return "bg-gray-100 text-gray-700";
+    }
+  }
+
   return (
     <main className="min-h-screen bg-gray-50 px-4 py-8 sm:px-6">
       <div className="mx-auto max-w-5xl">
@@ -260,19 +179,19 @@ export default function StaffEnquiryDetailsPage({ params }: Props) {
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">
-              Enquiry Details
+              Enquiry Conversation
             </h1>
 
             <p className="mt-1 text-sm text-gray-500">
-              Review and respond to the patient's enquiry.
+              View messages and communicate with clinic staff.
             </p>
           </div>
 
           <button
-            onClick={() => router.push("/staff/enquiries")}
+            onClick={() => router.push("/enquiries")}
             className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
           >
-            Back to enquiries
+            Back to My Enquiries
           </button>
         </div>
 
@@ -288,120 +207,75 @@ export default function StaffEnquiryDetailsPage({ params }: Props) {
           </div>
         )}
 
-        {/* Patient and enquiry information */}
         <section className="mb-6 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-          <h2 className="text-xl font-semibold text-gray-900">
-            {enquiry.subject}
-          </h2>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-semibold text-gray-900">
+                {enquiry.subject}
+              </h2>
 
-          <div className="mt-3 space-y-1 text-sm text-gray-600">
-            <p>Patient: {enquiry.patient.user.name}</p>
-            <p>Email: {enquiry.patient.user.email}</p>
-            <p>
-              Created: {new Date(enquiry.createdAt).toLocaleString()}
-            </p>
-            <p>
-              Status: <strong>{enquiry.status}</strong>
-            </p>
+              <p className="mt-2 text-sm text-gray-500">
+                Created: {new Date(enquiry.createdAt).toLocaleString()}
+              </p>
+            </div>
+
+            <span
+              className={`rounded-full px-3 py-1 text-xs font-semibold ${statusStyle(
+                enquiry.status
+              )}`}
+            >
+              {enquiry.status}
+            </span>
           </div>
         </section>
 
-        {/* Manage enquiry */}
-        <section className="mb-6 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-          <h2 className="mb-4 text-lg font-semibold text-gray-900">
-            Manage Enquiry
-          </h2>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-2 block text-sm font-medium text-gray-700">
-                Assign to staff
-              </label>
-
-              <select
-                value={assignee}
-                onChange={(e) => setAssignee(e.target.value)}
-                disabled={closed}
-                className="w-full rounded-lg border border-gray-300 p-3 text-sm disabled:bg-gray-100"
-              >
-                <option value="">Unassigned</option>
-
-                {staff.map((member) => (
-                  <option key={member.id} value={member.id}>
-                    {member.name} ({member.email})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-2 block text-sm font-medium text-gray-700">
-                Enquiry status
-              </label>
-
-              <select
-                value={status}
-                onChange={(e) =>
-                  setStatus(
-                    e.target.value as
-                      | "OPEN"
-                      | "ASSIGNED"
-                      | "ANSWERED"
-                      | "CLOSED"
-                  )
-                }
-                disabled={closed}
-                className="w-full rounded-lg border border-gray-300 p-3 text-sm disabled:bg-gray-100"
-              >
-                <option value="OPEN">Open</option>
-                <option value="ASSIGNED">Assigned</option>
-                <option value="ANSWERED">Answered</option>
-                <option value="CLOSED">Closed</option>
-              </select>
-            </div>
-          </div>
-
-          <button
-            onClick={updateEnquiry}
-            disabled={updating || closed}
-            className="mt-4 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {updating ? "Updating..." : "Save Changes"}
-          </button>
-        </section>
-
-        {/* Conversation history */}
         <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-          <h2 className="mb-5 text-lg font-semibold text-gray-900">
-            Conversation
-          </h2>
+          <div className="mb-5 flex items-center justify-between">
+            <h2 className="text-lg font-semibold text-gray-900">
+              Message History
+            </h2>
 
-          <div className="space-y-4">
-            {enquiry.messages.map((message) => (
-              <div
-                key={message.id}
-                className="rounded-lg border border-gray-100 bg-gray-50 p-4"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-semibold text-gray-800">
-                    {message.author.name}
+            <button
+              onClick={loadEnquiry}
+              disabled={loading}
+              className="text-sm font-medium text-blue-600 hover:underline disabled:opacity-50"
+            >
+              Refresh
+            </button>
+          </div>
 
-                    <span className="ml-2 text-xs font-normal text-gray-500">
-                      {message.author.role}
-                    </span>
-                  </p>
+          {messages.length === 0 ? (
+            <p className="rounded-lg bg-gray-50 p-5 text-center text-sm text-gray-500">
+              No messages available.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              {messages.map((message) => (
+                <div
+                  key={message.id}
+                  className="rounded-lg border border-gray-100 bg-gray-50 p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-semibold text-gray-800">
+                      {message.author.name}
 
-                  <p className="text-xs text-gray-400">
-                    {new Date(message.createdAt).toLocaleString()}
+                      <span className="ml-2 text-xs font-normal text-gray-500">
+                        {message.author.role}
+                      </span>
+                    </p>
+
+                    <p className="text-xs text-gray-400">
+                      {new Date(message.createdAt).toLocaleString()}
+                    </p>
+                  </div>
+
+                  <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-gray-700">
+                    {message.body}
                   </p>
                 </div>
-
-                <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-gray-700">
-                  {message.body}
-                </p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
 
           {closed ? (
             <p className="mt-6 rounded-lg bg-gray-100 p-4 text-sm text-gray-600">
@@ -410,15 +284,16 @@ export default function StaffEnquiryDetailsPage({ params }: Props) {
           ) : (
             <div className="mt-6 border-t border-gray-200 pt-5">
               <label className="mb-2 block text-sm font-medium text-gray-700">
-                Write a reply
+                Your Reply
               </label>
 
               <textarea
                 value={reply}
                 onChange={(e) => setReply(e.target.value)}
                 rows={5}
+                minLength={5}
                 maxLength={2000}
-                placeholder="Type your response here..."
+                placeholder="Type your message here..."
                 className="w-full rounded-lg border border-gray-300 p-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
               />
 

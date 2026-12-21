@@ -1,4 +1,3 @@
-
 import { NextRequest, NextResponse, connection } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -29,7 +28,12 @@ async function getAuthorizedEnquiry(
       patient: {
         select: {
           userId: true,
-          user: { select: { name: true } },
+          user: {
+            select: {
+              name: true,
+              email: true,
+            },
+          },
         },
       },
       assignedTo: {
@@ -44,10 +48,10 @@ async function getAuthorizedEnquiry(
     role === "PATIENT" && enquiry.patient.userId === userId;
 
   const isAssignedStaff =
-  role === "ADMIN" ||
-  (role === "RECEPTIONIST" &&
-    (enquiry.assignedToId === userId ||
-      enquiry.assignedToId === null));
+    role === "ADMIN" ||
+    (role === "RECEPTIONIST" &&
+      (enquiry.assignedToId === userId ||
+        enquiry.assignedToId === null));
 
   if (!isPatient && !isAssignedStaff) return null;
 
@@ -108,7 +112,10 @@ export async function GET(req: NextRequest, context: Context) {
       },
     });
 
-    return NextResponse.json({ enquiry: { ...enquiry, messages }, messages });
+    return NextResponse.json({
+      enquiry: { ...enquiry, messages },
+      messages,
+    });
   } catch {
     return NextResponse.json(
       { error: "Could not load enquiry" },

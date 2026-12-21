@@ -4,21 +4,33 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
+type Clinician = {
+  id: string;
+  specialization: string;
+  user: {
+    name: string;
+    email: string;
+  };
+};
+
+type AssignedClinician = {
+  clinician: {
+    id: string;
+    specialization: string;
+    user: {
+      name: string;
+      isActive: boolean;
+    };
+  };
+};
+
 type Service = {
   id: string;
   name: string;
   description: string | null;
   durationMinutes: number;
   isActive: boolean;
-  clinicians: {
-    clinician: {
-      id: string;
-      user: {
-        name: string;
-        isActive: boolean;
-      };
-    };
-  }[];
+  clinicians: AssignedClinician[];
   _count: {
     appointments: number;
   };
@@ -28,6 +40,7 @@ export default function ServiceManagementPage() {
   const router = useRouter();
 
   const [services, setServices] = useState<Service[]>([]);
+  const [clinicians, setClinicians] = useState<Clinician[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -40,6 +53,9 @@ export default function ServiceManagementPage() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [durationMinutes, setDurationMinutes] = useState("30");
+  const [selectedClinicianIds, setSelectedClinicianIds] = useState<string[]>(
+    []
+  );
 
   async function fetchServices() {
     try {
@@ -58,14 +74,15 @@ export default function ServiceManagementPage() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || "Unable to fetch services");
+        throw new Error(data.error || "Unable to fetch services.");
       }
 
       setServices(data.services || []);
+      setClinicians(data.clinicians || []);
       setError("");
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Something went wrong"
+        err instanceof Error ? err.message : "Something went wrong."
       );
     } finally {
       setLoading(false);
@@ -74,13 +91,18 @@ export default function ServiceManagementPage() {
 
   useEffect(() => {
     fetchServices();
-  }, [router]);
+  }, []);
 
-  function openAddForm() {
+  function resetForm() {
     setEditingId(null);
     setName("");
     setDescription("");
     setDurationMinutes("30");
+    setSelectedClinicianIds([]);
+  }
+
+  function openAddForm() {
+    resetForm();
     setError("");
     setSuccess("");
     setShowForm(true);
@@ -91,11 +113,22 @@ export default function ServiceManagementPage() {
     setName(service.name);
     setDescription(service.description || "");
     setDurationMinutes(String(service.durationMinutes));
+    setSelectedClinicianIds(
+      service.clinicians.map(({ clinician }) => clinician.id)
+    );
     setError("");
     setSuccess("");
     setShowForm(true);
 
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function toggleClinician(clinicianId: string) {
+    setSelectedClinicianIds((current) =>
+      current.includes(clinicianId)
+        ? current.filter((id) => id !== clinicianId)
+        : [...current, clinicianId]
+    );
   }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -118,6 +151,7 @@ export default function ServiceManagementPage() {
           name,
           description,
           durationMinutes: Number(durationMinutes),
+          clinicianIds: selectedClinicianIds,
         }),
       });
 
@@ -134,32 +168,28 @@ export default function ServiceManagementPage() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || "Unable to save service");
+        throw new Error(data.error || "Unable to save service.");
       }
 
       setSuccess(
         isEditing
-          ? "Service updated successfully!"
+          ? "Service and clinician assignments updated successfully!"
           : "Service created successfully!"
       );
 
       setShowForm(false);
-      setEditingId(null);
-      setName("");
-      setDescription("");
-      setDurationMinutes("30");
+      resetForm();
 
       await fetchServices();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Something went wrong"
+        err instanceof Error ? err.message : "Something went wrong."
       );
     } finally {
       setSaving(false);
     }
   }
 
-  // Activate or deactivate service
   async function handleToggleStatus(service: Service) {
     const newStatus = !service.isActive;
 
@@ -200,15 +230,14 @@ export default function ServiceManagementPage() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || "Unable to update service status");
+        throw new Error(data.error || "Unable to update service status.");
       }
 
       setSuccess(data.message || "Service status updated successfully.");
-
       await fetchServices();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Something went wrong"
+        err instanceof Error ? err.message : "Something went wrong."
       );
     } finally {
       setTogglingId(null);
@@ -282,7 +311,7 @@ export default function ServiceManagementPage() {
                 type="button"
                 onClick={() => {
                   setShowForm(false);
-                  setEditingId(null);
+                  resetForm();
                   setError("");
                 }}
                 className="text-sm font-medium text-gray-500 hover:text-gray-800"
@@ -335,6 +364,52 @@ export default function ServiceManagementPage() {
                   required
                   className="w-full rounded-lg border border-gray-300 px-4 py-2 outline-none focus:border-blue-500"
                 />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-gray-800">
+                  Assign Clinicians
+                </label>
+
+                {clinicians.length === 0 ? (
+                  <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-500">
+                    No active clinicians available.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 gap-3 rounded-lg border border-gray-200 p-4 sm:grid-cols-2">
+                    {clinicians.map((clinician) => (
+                      <label
+                        key={clinician.id}
+                        className="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-100 p-3 hover:bg-blue-50"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedClinicianIds.includes(
+                            clinician.id
+                          )}
+                          onChange={() => toggleClinician(clinician.id)}
+                          className="mt-1 h-4 w-4 accent-blue-600"
+                        />
+
+                        <span>
+                          <span className="block text-sm font-medium text-gray-900">
+                            {clinician.user.name}
+                          </span>
+                          <span className="block text-xs text-gray-500">
+                            {clinician.specialization}
+                          </span>
+                          <span className="block text-xs text-gray-400">
+                            {clinician.user.email}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+
+                <p className="mt-2 text-xs text-gray-500">
+                  Selected clinicians: {selectedClinicianIds.length}
+                </p>
               </div>
 
               <button
@@ -439,6 +514,9 @@ export default function ServiceManagementPage() {
                           className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700"
                         >
                           {clinician.user.name}
+                          <span className="ml-1 text-xs text-gray-500">
+                            ({clinician.specialization})
+                          </span>
                           {!clinician.user.isActive && (
                             <span className="ml-1 text-red-600">
                               (Inactive)

@@ -3,52 +3,74 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 
-// GET: Fetch all services
+// GET: Fetch services and active clinicians
 export async function GET(req: NextRequest) {
   try {
     const auth = await requireRole(req, ["ADMIN"]);
     if ("error" in auth) return auth.error;
 
-    const services = await prisma.service.findMany({
-      orderBy: { name: "asc" },
-      select: {
-        id: true,
-        name: true,
-        description: true,
-        durationMinutes: true,
-        isActive: true,
-        clinicians: {
-          select: {
-            clinician: {
-              select: {
-                id: true,
-                user: {
-                  select: {
-                    name: true,
-                    isActive: true,
+    const [services, allClinicians] = await Promise.all([
+      prisma.service.findMany({
+        orderBy: { name: "asc" },
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          durationMinutes: true,
+          isActive: true,
+          clinicians: {
+            select: {
+              clinician: {
+                select: {
+                  id: true,
+                  specialization: true,
+                  user: {
+                    select: {
+                      name: true,
+                      isActive: true,
+                    },
                   },
                 },
               },
             },
           },
+          _count: {
+            select: { appointments: true },
+          },
         },
-        _count: {
-          select: { appointments: true },
+      }),
+      prisma.clinician.findMany({
+        select: {
+          id: true,
+          specialization: true,
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              isActive: true,
+            },
+          },
         },
-      },
-    });
+        orderBy: { user: { name: "asc" } },
+      }),
+    ]);
 
-    return NextResponse.json({ services });
+    const clinicians = allClinicians.filter(
+      (clinician) => clinician.user.isActive
+    );
+
+    return NextResponse.json({ services, clinicians });
   } catch (error) {
     console.error("Admin services API error:", error);
     return NextResponse.json(
-      { error: "Unable to fetch services" },
+      { error: "Unable to fetch services." },
       { status: 500 }
     );
   }
 }
 
-// POST: Create service
+// POST: Create service with clinician assignments
 export async function POST(req: NextRequest) {
   try {
     const auth = await requireRole(req, ["ADMIN"]);
@@ -91,6 +113,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const clinicianIds = body.clinicianIds ?? [];
+
+    if (
+      !Array.isArray(clinicianIds) ||
+      !clinicianIds.every(
+        (id: unknown) => typeof id === "string" && id.trim().length > 0
+      )
+    ) {
+      return NextResponse.json(
+        { error: "Invalid clinician selection." },
+        { status: 400 }
+      );
+    }
+
+    const uniqueClinicianIds = [...new Set(clinicianIds)] as string[];
+
     const existing = await prisma.service.findUnique({
       where: { name },
     });
@@ -102,13 +140,54 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const service = await prisma.service.create({
-      data: {
-        name,
-        description: description || null,
-        durationMinutes,
-        isActive: true,
-      },
+    const service = await prisma.$transaction(async (tx) => {
+      if (uniqueClinicianIds.length > 0) {
+        const activeClinicians = await tx.clinician.findMany({
+          where: {
+            id: { in: uniqueClinicianIds },
+            user: { isActive: true },
+          },
+          select: { id: true },
+        });
+
+        if (activeClinicians.length !== uniqueClinicianIds.length) {
+          throw new Error("INVALID_CLINICIAN_SELECTION");
+        }
+      }
+
+      const createdService = await tx.service.create({
+        data: {
+          name,
+          description: description || null,
+          durationMinutes,
+          isActive: true,
+        },
+      });
+
+      if (uniqueClinicianIds.length > 0) {
+        await tx.clinicianService.createMany({
+          data: uniqueClinicianIds.map((clinicianId) => ({
+            clinicianId,
+            serviceId: createdService.id,
+          })),
+        });
+      }
+
+      await tx.auditLog.create({
+        data: {
+          actorId: auth.user.id,
+          action: "SERVICE_CREATED",
+          entityType: "Service",
+          entityId: createdService.id,
+          metadata: {
+            name,
+            durationMinutes,
+            clinicianIds: uniqueClinicianIds,
+          },
+        },
+      });
+
+      return createdService;
     });
 
     return NextResponse.json(
@@ -116,6 +195,16 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message === "INVALID_CLINICIAN_SELECTION"
+    ) {
+      return NextResponse.json(
+        { error: "One or more selected clinicians are inactive or invalid." },
+        { status: 400 }
+      );
+    }
+
     console.error("Create service API error:", error);
     return NextResponse.json(
       { error: "Unable to create service." },
@@ -124,7 +213,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// PUT: Update service details
+// PUT: Update service and clinician assignments
 export async function PUT(req: NextRequest) {
   try {
     const auth = await requireRole(req, ["ADMIN"]);
@@ -175,8 +264,30 @@ export async function PUT(req: NextRequest) {
       );
     }
 
+    const clinicianIds = body.clinicianIds ?? [];
+
+    if (
+      !Array.isArray(clinicianIds) ||
+      !clinicianIds.every(
+        (clinicianId: unknown) =>
+          typeof clinicianId === "string" && clinicianId.trim().length > 0
+      )
+    ) {
+      return NextResponse.json(
+        { error: "Invalid clinician selection." },
+        { status: 400 }
+      );
+    }
+
+    const uniqueClinicianIds = [...new Set(clinicianIds)] as string[];
+
     const existing = await prisma.service.findUnique({
       where: { id },
+      include: {
+        clinicians: {
+          select: { clinicianId: true },
+        },
+      },
     });
 
     if (!existing) {
@@ -200,13 +311,65 @@ export async function PUT(req: NextRequest) {
       );
     }
 
-    const updatedService = await prisma.service.update({
-      where: { id },
-      data: {
-        name,
-        description: description || null,
-        durationMinutes,
-      },
+    const previousClinicianIds = existing.clinicians.map(
+      (item) => item.clinicianId
+    );
+
+    const updatedService = await prisma.$transaction(async (tx) => {
+      if (uniqueClinicianIds.length > 0) {
+        const activeClinicians = await tx.clinician.findMany({
+          where: {
+            id: { in: uniqueClinicianIds },
+            user: { isActive: true },
+          },
+          select: { id: true },
+        });
+
+        if (activeClinicians.length !== uniqueClinicianIds.length) {
+          throw new Error("INVALID_CLINICIAN_SELECTION");
+        }
+      }
+
+      const updated = await tx.service.update({
+        where: { id },
+        data: {
+          name,
+          description: description || null,
+          durationMinutes,
+        },
+      });
+
+      await tx.clinicianService.deleteMany({
+        where: { serviceId: id },
+      });
+
+      if (uniqueClinicianIds.length > 0) {
+        await tx.clinicianService.createMany({
+          data: uniqueClinicianIds.map((clinicianId) => ({
+            clinicianId,
+            serviceId: id,
+          })),
+        });
+      }
+
+      await tx.auditLog.create({
+        data: {
+          actorId: auth.user.id,
+          action: "SERVICE_UPDATED",
+          entityType: "Service",
+          entityId: id,
+          metadata: {
+            oldName: existing.name,
+            newName: name,
+            oldDurationMinutes: existing.durationMinutes,
+            newDurationMinutes: durationMinutes,
+            previousClinicianIds,
+            newClinicianIds: uniqueClinicianIds,
+          },
+        },
+      });
+
+      return updated;
     });
 
     return NextResponse.json({
@@ -214,6 +377,16 @@ export async function PUT(req: NextRequest) {
       service: updatedService,
     });
   } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message === "INVALID_CLINICIAN_SELECTION"
+    ) {
+      return NextResponse.json(
+        { error: "One or more selected clinicians are inactive or invalid." },
+        { status: 400 }
+      );
+    }
+
     console.error("Update service API error:", error);
     return NextResponse.json(
       { error: "Unable to update service." },
@@ -258,9 +431,29 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const updatedService = await prisma.service.update({
-      where: { id },
-      data: { isActive },
+    const updatedService = await prisma.$transaction(async (tx) => {
+      const updated = await tx.service.update({
+        where: { id },
+        data: { isActive },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: auth.user.id,
+          action: isActive
+            ? "SERVICE_ACTIVATED"
+            : "SERVICE_DEACTIVATED",
+          entityType: "Service",
+          entityId: id,
+          metadata: {
+            name: existing.name,
+            previousStatus: existing.isActive,
+            newStatus: isActive,
+          },
+        },
+      });
+
+      return updated;
     });
 
     return NextResponse.json({
