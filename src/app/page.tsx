@@ -51,30 +51,108 @@ export default function Home() {
     <main className="min-h-screen overflow-hidden bg-white text-slate-800">
       {/* Navbar */}
       <header className="sticky top-0 z-50 border-b border-slate-100 bg-white/95 backdrop-blur">
-        <nav className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 lg:px-8">
-          <Link href="/" className="flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-2xl font-bold text-red-600 shadow-sm">
+        <nav className="relative mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-4 sm:px-5 lg:px-8">
+
+          {/* Logo */}
+          <Link href="/" className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-2xl font-bold text-red-600 shadow-sm sm:h-11 sm:w-11">
               +
             </span>
 
             <span>
-              <span className="block text-xl font-extrabold tracking-tight text-slate-900">
+              <span className="block text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">
                 Clinic<span className="text-blue-700">Portal</span>
               </span>
-              <span className="block text-[10px] font-semibold uppercase tracking-[2px] text-slate-400">
+              <span className="block text-[9px] font-semibold uppercase tracking-[1.5px] text-slate-400 sm:text-[10px]">
                 Care made simpler
               </span>
             </span>
           </Link>
 
+          {/* Desktop Navigation */}
           <div className="hidden items-center gap-8 text-sm font-semibold text-slate-600 md:flex">
-            <a href="#home" className="transition hover:text-blue-700">Home</a>
-            <a href="#services" className="transition hover:text-blue-700">Services</a>
-            <Link href="/about" className="transition hover:text-blue-700">About us</Link>
-            <Link href="/contact" className="transition hover:text-blue-700">Contact</Link>
+            <a href="#home" className="transition hover:text-blue-700">
+              Home
+            </a>
+            <a href="#services" className="transition hover:text-blue-700">
+              Services
+            </a>
+            <Link href="/about" className="transition hover:text-blue-700">
+              About us
+            </Link>
+            <Link href="/contact" className="transition hover:text-blue-700">
+              Contact
+            </Link>
           </div>
 
-          <div className="flex items-center gap-3">
+          {/* Mobile Hamburger Menu */}
+          <details className="group relative md:hidden">
+            <summary
+              aria-label="Open navigation menu"
+              className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-xl border border-slate-200 text-xl font-bold text-slate-700 transition hover:bg-blue-50 [&::-webkit-details-marker]:hidden"
+            >
+              <span className="group-open:hidden">☰</span>
+              <span className="hidden group-open:inline">✕</span>
+            </summary>
+
+            <div className="absolute right-0 top-14 z-[60] w-60 rounded-2xl border border-slate-100 bg-white p-3 shadow-2xl shadow-slate-900/10">
+              <div className="mb-2 border-b border-slate-100 px-4 py-3">
+                <p className="text-xs font-bold uppercase tracking-widest text-blue-700">
+                  Navigation
+                </p>
+                <p className="mt-1 text-sm text-slate-500">
+                  Explore ClinicPortal
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-1 text-sm font-semibold text-slate-700">
+                <a
+                  href="#home"
+                  className="rounded-xl px-4 py-3 transition hover:bg-blue-50 hover:text-blue-700"
+                >
+                  Home
+                </a>
+
+                <a
+                  href="#services"
+                  className="rounded-xl px-4 py-3 transition hover:bg-blue-50 hover:text-blue-700"
+                >
+                  Services
+                </a>
+
+                <Link
+                  href="/about"
+                  className="rounded-xl px-4 py-3 transition hover:bg-blue-50 hover:text-blue-700"
+                >
+                  About us
+                </Link>
+
+                <Link
+                  href="/contact"
+                  className="rounded-xl px-4 py-3 transition hover:bg-blue-50 hover:text-blue-700"
+                >
+                  Contact
+                </Link>
+
+                <Link
+                  href="/login"
+                  className="rounded-xl px-4 py-3 transition hover:bg-blue-50 hover:text-blue-700"
+                >
+                  Sign in
+                </Link>
+
+                <Link
+                  href="/register"
+                  className="mt-2 rounded-xl bg-blue-700 px-4 py-3 text-center font-bold text-white transition hover:bg-blue-800"
+                >
+                  Get Started →
+                </Link>
+              </div>
+            </div>
+          </details>
+
+          {/* Desktop Actions */}
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <Link
               href="/login"
               className="hidden rounded-xl px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-100 sm:block"
@@ -84,7 +162,7 @@ export default function Home() {
 
             <Link
               href="/register"
-              className="rounded-xl bg-blue-700 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-blue-200 transition hover:bg-blue-800"
+              className="rounded-xl bg-blue-700 px-3 py-2.5 text-xs font-bold text-white shadow-lg shadow-blue-200 transition hover:bg-blue-800 sm:px-4 sm:py-3 sm:text-sm"
             >
               Get Started <span className="ml-1">→</span>
             </Link>
