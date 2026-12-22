@@ -28,28 +28,94 @@ const ROLE_TEXT: Record<string, string> = {
   ADMIN: "Administrator",
 };
 
+const ROLE_CONFIG: Record<
+  string,
+  { heading: string; description: string; icon: string }
+> = {
+  ADMIN: {
+    heading: "Clinic Administration",
+    description: "Manage your clinic operations from one central workspace.",
+    icon: "✦",
+  },
+  RECEPTIONIST: {
+    heading: "Reception Dashboard",
+    description: "Coordinate appointments and keep patient communication organised.",
+    icon: "▤",
+  },
+  PATIENT: {
+    heading: "Your Health Dashboard",
+    description: "Stay connected with your healthcare journey.",
+    icon: "♡",
+  },
+  CLINICIAN: {
+    heading: "Clinician Dashboard",
+    description: "Manage your appointments, availability and patient care.",
+    icon: "✚",
+  },
+};
+
 function NavCard({
   href,
   title,
   description,
+  icon,
 }: {
   href: string;
   title: string;
   description: string;
+  icon: string;
 }) {
   return (
     <Link
       href={href}
-      className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-blue-400 hover:shadow-md"
+      className="group flex flex-col rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-teal-300 hover:shadow-xl hover:shadow-slate-200/60"
     >
-      <h3 className="font-semibold text-slate-900 group-hover:text-blue-600">
+      <div className="flex items-start justify-between">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-xl font-semibold text-teal-700 transition group-hover:bg-teal-600 group-hover:text-white">
+          {icon}
+        </div>
+
+        <span className="text-lg text-slate-300 transition group-hover:translate-x-1 group-hover:text-teal-600">
+          →
+        </span>
+      </div>
+
+      <h3 className="mt-5 text-base font-bold text-[#102b46] transition group-hover:text-teal-700">
         {title}
       </h3>
-      <p className="mt-2 text-sm text-slate-600">{description}</p>
-      <p className="mt-4 text-sm font-medium text-blue-600">
-        Open section →
+
+      <p className="mt-2 flex-1 text-sm leading-6 text-slate-500">
+        {description}
       </p>
+
+      <div className="mt-5 border-t border-slate-100 pt-4 text-xs font-bold uppercase tracking-wider text-teal-700">
+        Open section →
+      </div>
     </Link>
+  );
+}
+
+function SectionHeading({
+  eyebrow,
+  title,
+  description,
+}: {
+  eyebrow: string;
+  title: string;
+  description: string;
+}) {
+  return (
+    <div className="mb-6">
+      <p className="text-xs font-bold uppercase tracking-[0.18em] text-teal-700">
+        {eyebrow}
+      </p>
+      <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#102b46]">
+        {title}
+      </h2>
+      <p className="mt-2 text-sm leading-6 text-slate-500">
+        {description}
+      </p>
+    </div>
   );
 }
 
@@ -64,9 +130,12 @@ export default function DashboardPage() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [notificationError, setNotificationError] = useState("");
   const [markingId, setMarkingId] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   async function loadNotifications() {
     try {
+      setRefreshing(true);
+
       const res = await fetch("/api/notifications");
 
       if (!res.ok) {
@@ -79,13 +148,16 @@ export default function DashboardPage() {
       setUnreadCount(data.unreadCount ?? 0);
       setNotificationError("");
     } catch {
-      setNotificationError("Unable to load notifications.");
+      setNotificationError("Unable to load notifications. Please try again.");
+    } finally {
+      setRefreshing(false);
     }
   }
 
   async function markAsRead(notificationId: string) {
     try {
       setMarkingId(notificationId);
+      setNotificationError("");
 
       const res = await fetch("/api/notifications", {
         method: "PATCH",
@@ -161,102 +233,175 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50">
-        <p className="text-slate-600">Loading dashboard...</p>
+      <main className="flex min-h-screen items-center justify-center bg-[#f5f8fc]">
+        <div className="text-center">
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-teal-600" />
+          <p className="mt-4 text-sm font-medium text-slate-500">
+            Preparing your dashboard...
+          </p>
+        </div>
       </main>
     );
   }
 
   if (error) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
-        <p className="text-red-600">{error}</p>
+      <main className="flex min-h-screen items-center justify-center bg-[#f5f8fc] p-6">
+        <div className="w-full max-w-md rounded-2xl border border-red-100 bg-white p-8 text-center shadow-sm">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-xl text-red-600">
+            !
+          </div>
+          <h2 className="mt-4 text-lg font-bold text-[#102b46]">
+            Dashboard unavailable
+          </h2>
+          <p className="mt-2 text-sm text-red-600">{error}</p>
+          <button
+            onClick={() => window.location.reload()}
+            className="mt-6 rounded-xl bg-[#102b46] px-5 py-3 text-sm font-semibold text-white hover:bg-[#183d5e]"
+          >
+            Try again
+          </button>
+        </div>
       </main>
     );
   }
 
   if (!user) return null;
 
+  const config = ROLE_CONFIG[user.role] ?? ROLE_CONFIG.PATIENT;
+
   return (
-    <main className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-5">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">
-              {user.role === "ADMIN"
-                ? "Clinic Administration"
-                : `Welcome, ${user.name}`}
-            </h1>
-            <p className="mt-1 text-sm text-slate-500">
-              {user.email} · {ROLE_TEXT[user.role] ?? user.role}
-            </p>
-          </div>
+    <main className="min-h-screen bg-[#f5f8fc]">
 
-          <button
-            onClick={handleLogout}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
-          >
-            Log out
-          </button>
-        </div>
-      </header>
+      {/* TOP NAVIGATION */}
+      <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
 
-      <div className="mx-auto max-w-6xl px-6 py-8">
-        {user.role === "ADMIN" && (
-          <>
-            <div className="mb-6">
-              <h2 className="text-xl font-bold text-slate-900">
-                Admin Dashboard
-              </h2>
-              <p className="mt-1 text-sm text-slate-600">
-                Manage clinic operations from one place.
+          <Link href="/" className="flex shrink-0 items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#102b46] text-xl font-bold text-teal-300">
+              +
+            </div>
+            <div>
+              <p className="text-lg font-bold tracking-tight text-[#102b46]">
+                ClinicPortal
+              </p>
+              <p className="hidden text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400 sm:block">
+                Healthcare workspace
+              </p>
+            </div>
+          </Link>
+
+          <div className="flex items-center gap-3 sm:gap-5">
+            <div className="hidden text-right sm:block">
+              <p className="text-sm font-semibold text-slate-800">
+                {user.name}
+              </p>
+              <p className="text-xs text-slate-500">
+                {ROLE_TEXT[user.role] ?? user.role}
               </p>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <NavCard href="/staff/appointments" title="All Appointments" description="View and manage clinic appointments." />
-              <NavCard href="/services" title="Services & Doctors" description="View available clinic services and clinicians." />
-              <NavCard href="/admin/users" title="User Management" description="Manage clinic accounts and user roles." />
-              <NavCard href="/admin/clinicians" title="Clinician Management" description="Manage clinician profiles and availability." />
-              <NavCard href="/admin/services" title="Service Management" description="Manage clinic services." />
-              <NavCard href="/admin/audit-logs" title="Audit Logs" description="Review important clinic activities." />
-              <NavCard href="/admin/reports" title="Operational Reports" description="View appointment statistics and clinic performance." />
-              <NavCard href="/staff/enquiries" title="Patient Enquiries" description="Review, assign and respond to patient enquiries." />
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-50 text-sm font-bold text-teal-800">
+              {user.name.charAt(0).toUpperCase()}
             </div>
-          </>
-        )}
 
-        {user.role === "RECEPTIONIST" && (
-          <>
-            <h2 className="text-xl font-bold text-slate-900">
-              Reception Dashboard
-            </h2>
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <NavCard href="/staff/appointments" title="Manage Appointments" description="Confirm, reject and cancel appointment requests." />
-              <NavCard href="/services" title="Services & Doctors" description="View available clinic services and clinicians." />
-              <NavCard href="/staff/enquiries" title="Patient Enquiries" description="Manage patient enquiries and respond to messages." />
+            <button
+              onClick={handleLogout}
+              className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 sm:px-4 sm:text-sm"
+            >
+              Log out
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* MAIN CONTENT */}
+      <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-10">
+
+        {/* WELCOME BANNER */}
+        <section className="relative mb-9 overflow-hidden rounded-3xl bg-[#102b46] px-6 py-8 text-white shadow-xl shadow-blue-950/10 sm:px-10 sm:py-10">
+
+          <div className="absolute -right-16 -top-24 h-72 w-72 rounded-full border-[35px] border-white/[0.04]" />
+          <div className="absolute -bottom-36 right-36 h-72 w-72 rounded-full bg-teal-400/10 blur-3xl" />
+
+          <div className="relative z-10 flex flex-col justify-between gap-7 sm:flex-row sm:items-center">
+            <div className="max-w-2xl">
+              <div className="inline-flex items-center gap-2 rounded-full border border-teal-300/20 bg-teal-300/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-teal-200">
+                <span className="h-1.5 w-1.5 rounded-full bg-teal-300" />
+                {ROLE_TEXT[user.role] ?? user.role} workspace
+              </div>
+
+              <h1 className="mt-5 text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+                Welcome, {user.name}
+              </h1>
+
+              <p className="mt-3 max-w-xl text-sm leading-7 text-blue-100/75 sm:text-base">
+                {config.description}
+              </p>
+
+              <p className="mt-4 text-xs text-blue-100/50">
+                {user.email}
+              </p>
             </div>
-          </>
-        )}
 
+            <div className="flex h-24 w-24 shrink-0 items-center justify-center self-start rounded-3xl border border-white/10 bg-white/[0.08] text-5xl text-teal-300 sm:self-center">
+              {config.icon}
+            </div>
+          </div>
+        </section>
+
+        {/* PATIENT SECTION */}
         {user.role === "PATIENT" && (
           <>
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-xl font-bold text-slate-900">
-                Patient Dashboard
-              </h2>
+            <div className="mb-8 grid gap-4 sm:grid-cols-2">
 
-              <span className="rounded-full bg-blue-100 px-4 py-2 text-sm font-semibold text-blue-700">
-                {unreadCount} Unread Notifications
-              </span>
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-medium text-slate-500">
+                    Unread notifications
+                  </p>
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-lg text-teal-700">
+                    ♧
+                  </span>
+                </div>
+                <p className="mt-3 text-3xl font-bold text-[#102b46]">
+                  {unreadCount}
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  Updates waiting for your attention
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-medium text-slate-500">
+                    Your account
+                  </p>
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-lg text-blue-700">
+                    ✓
+                  </span>
+                </div>
+                <p className="mt-3 text-xl font-bold text-[#102b46]">
+                  Patient
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  Personal healthcare workspace
+                </p>
+              </div>
+
             </div>
 
-            <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="mb-4 flex items-center justify-between gap-3">
+            {/* NOTIFICATIONS */}
+            <section className="mb-10 rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-7">
+
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h3 className="text-lg font-bold text-slate-900">
+                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-teal-700">
+                    STAY UPDATED
+                  </p>
+                  <h2 className="mt-2 text-xl font-bold text-[#102b46]">
                     Notifications
-                  </h3>
+                  </h2>
                   <p className="mt-1 text-sm text-slate-500">
                     Your latest appointment and clinic updates.
                   </p>
@@ -264,100 +409,215 @@ export default function DashboardPage() {
 
                 <button
                   onClick={loadNotifications}
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  disabled={refreshing}
+                  className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 disabled:opacity-50"
                 >
-                  Refresh
+                  {refreshing ? "Refreshing..." : "↻ Refresh"}
                 </button>
               </div>
 
               {notificationError && (
-                <p className="mb-3 text-sm text-red-600">
+                <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                   {notificationError}
-                </p>
+                </div>
               )}
 
               {notifications.length === 0 ? (
-                <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-500">
-                  No notifications yet.
-                </p>
+                <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-5 py-10 text-center">
+                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-2xl text-slate-400 shadow-sm">
+                    ♧
+                  </div>
+                  <h3 className="mt-4 font-semibold text-[#102b46]">
+                    You're all caught up!
+                  </h3>
+                  <p className="mt-2 text-sm text-slate-500">
+                    Your clinic notifications will appear here.
+                  </p>
+                </div>
               ) : (
                 <div className="space-y-3">
                   {notifications.slice(0, 10).map((notification) => (
                     <div
                       key={notification.id}
-                      className={`rounded-lg border p-4 ${
+                      className={`rounded-2xl border p-4 transition sm:p-5 ${
                         notification.readAt
-                          ? "border-slate-200 bg-white"
-                          : "border-blue-200 bg-blue-50"
+                          ? "border-slate-100 bg-white"
+                          : "border-teal-100 bg-teal-50/50"
                       }`}
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium text-slate-900">
-                            {notification.message}
-                          </p>
+                      <div className="flex items-start gap-3">
 
-                          <p className="mt-2 text-xs text-slate-500">
+                        <div className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-lg ${
+                          notification.readAt
+                            ? "bg-slate-100 text-slate-500"
+                            : "bg-teal-100 text-teal-700"
+                        }`}>
+                          {notification.readAt ? "✓" : "●"}
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-semibold leading-6 text-[#102b46]">
+                              {notification.message}
+                            </p>
+                            {!notification.readAt && (
+                              <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-teal-800">
+                                New
+                              </span>
+                            )}
+                          </div>
+
+                          <p className="mt-2 text-xs text-slate-400">
                             {new Date(notification.createdAt).toLocaleString()}
                           </p>
 
                           {notification.link && (
                             <Link
                               href={notification.link}
-                              className="mt-2 inline-block text-sm font-medium text-blue-600 hover:underline"
+                              className="mt-3 inline-block text-xs font-bold text-teal-700 hover:text-teal-900"
                             >
                               View details →
                             </Link>
                           )}
                         </div>
 
-                        {!notification.readAt && (
+                        {!notification.readAt ? (
                           <button
                             onClick={() => markAsRead(notification.id)}
                             disabled={markingId === notification.id}
-                            className="rounded-lg border border-blue-300 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+                            className="shrink-0 rounded-lg border border-teal-200 bg-white px-3 py-2 text-xs font-semibold text-teal-800 transition hover:bg-teal-50 disabled:opacity-50"
                           >
                             {markingId === notification.id
                               ? "Updating..."
                               : "Mark as read"}
                           </button>
-                        )}
-
-                        {notification.readAt && (
-                          <span className="text-xs font-medium text-green-700">
+                        ) : (
+                          <span className="shrink-0 text-xs font-semibold text-slate-400">
                             Read
                           </span>
                         )}
+
                       </div>
                     </div>
                   ))}
                 </div>
               )}
+
             </section>
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <NavCard href="/book" title="Book Appointment" description="Find a clinician and book a visit." />
-              <NavCard href="/appointments" title="My Appointments" description="View your appointment history." />
-              <NavCard href="/services" title="Services & Doctors" description="Explore clinic services." />
-              <NavCard href="/enquiries" title="My Enquiries" description="Submit enquiries and communicate with clinic staff." />
-              <NavCard href="/documents" title="My Medical Documents" description="Upload, view and download your medical documents securely." />
+            <SectionHeading
+              eyebrow="YOUR HEALTH SPACE"
+              title="Everything you need, in one place."
+              description="Quick access to your healthcare services and personal records."
+            />
+
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <NavCard
+                href="/book"
+                title="Book Appointment"
+                description="Find a clinician and request a convenient appointment."
+                icon="＋"
+              />
+              <NavCard
+                href="/appointments"
+                title="My Appointments"
+                description="View your appointment history and upcoming visits."
+                icon="▦"
+              />
+              <NavCard
+                href="/services"
+                title="Services & Doctors"
+                description="Explore available clinic services and clinicians."
+                icon="✚"
+              />
+              <NavCard
+                href="/enquiries"
+                title="My Enquiries"
+                description="Submit enquiries and communicate with clinic staff."
+                icon="✉"
+              />
+              <NavCard
+                href="/documents"
+                title="My Medical Documents"
+                description="Access your medical documents securely."
+                icon="▤"
+              />
             </div>
           </>
         )}
 
-        {user.role === "CLINICIAN" && (
+        {/* ADMIN SECTION */}
+        {user.role === "ADMIN" && (
           <>
-            <h2 className="text-xl font-bold text-slate-900">
-              Clinician Dashboard
-            </h2>
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <NavCard href="/clinician/appointments" title="My Appointments" description="View patients and manage appointments." />
-              <NavCard href="/clinician/availability" title="My Availability" description="Set and manage your weekly working days and hours." />
-              <NavCard href="/services" title="Services & Doctors" description="View clinic services." />
-              <NavCard href="/documents" title="Patient Documents" description="Access and upload documents for your authorised appointments." />
+            <SectionHeading
+              eyebrow="CLINIC OPERATIONS"
+              title="Administration workspace"
+              description="Manage users, clinicians, services and monitor clinic activity."
+            />
+
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <NavCard href="/staff/appointments" title="All Appointments" description="View and manage clinic appointments." icon="▦" />
+              <NavCard href="/services" title="Services & Doctors" description="View available clinic services and clinicians." icon="✚" />
+              <NavCard href="/admin/users" title="User Management" description="Manage clinic accounts and user roles." icon="♙" />
+              <NavCard href="/admin/clinicians" title="Clinician Management" description="Manage clinician profiles and availability." icon="✚" />
+              <NavCard href="/admin/services" title="Service Management" description="Manage clinic services and assignments." icon="⚙" />
+              <NavCard href="/admin/audit-logs" title="Audit Logs" description="Review important clinic activities." icon="▤" />
+              <NavCard href="/admin/reports" title="Operational Reports" description="View appointment statistics and clinic performance." icon="▥" />
+              <NavCard href="/staff/enquiries" title="Patient Enquiries" description="Review, assign and respond to patient enquiries." icon="✉" />
             </div>
           </>
         )}
+
+        {/* RECEPTIONIST SECTION */}
+        {user.role === "RECEPTIONIST" && (
+          <>
+            <SectionHeading
+              eyebrow="FRONT DESK"
+              title="Reception workspace"
+              description="Handle daily clinic coordination and patient communication."
+            />
+
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <NavCard href="/staff/appointments" title="Manage Appointments" description="Confirm, reject and cancel appointment requests." icon="▦" />
+              <NavCard href="/services" title="Services & Doctors" description="View available clinic services and clinicians." icon="✚" />
+              <NavCard href="/staff/enquiries" title="Patient Enquiries" description="Manage patient enquiries and respond to messages." icon="✉" />
+            </div>
+          </>
+        )}
+
+        {/* CLINICIAN SECTION */}
+        {user.role === "CLINICIAN" && (
+          <>
+            <SectionHeading
+              eyebrow="PATIENT CARE"
+              title="Your clinical workspace"
+              description="Keep track of your appointments, schedule and authorised patient documents."
+            />
+
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <NavCard href="/clinician/appointments" title="My Appointments" description="View patients and manage your appointments." icon="▦" />
+              <NavCard href="/clinician/availability" title="My Availability" description="Set and manage your weekly working days and hours." icon="◷" />
+              <NavCard href="/services" title="Services & Doctors" description="View clinic services." icon="✚" />
+              <NavCard href="/documents" title="Patient Documents" description="Access documents for your authorised appointments." icon="▤" />
+            </div>
+          </>
+        )}
+
+        {/* FOOTER */}
+        <footer className="mt-14 border-t border-slate-200 pt-6">
+          <div className="flex flex-col items-center justify-between gap-3 text-center sm:flex-row sm:text-left">
+            <p className="text-sm font-bold text-[#102b46]">
+              + ClinicPortal
+            </p>
+            <p className="text-xs text-slate-400">
+              © 2026 ClinicPortal. All rights reserved.
+            </p>
+            <p className="text-xs text-slate-400">
+              Healthcare, connected.
+            </p>
+          </div>
+        </footer>
+
       </div>
     </main>
   );
